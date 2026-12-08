@@ -8,6 +8,7 @@ import { HoleView } from './holeview.js';
 import { InAppCamera, captureNative, extOf } from './recorder.js';
 import { scorecardPNG, holeCardPNG } from './scorecard.js';
 import { makeZip, splitForZip } from './zip.js';
+import { isNative, saveFile, shareFile } from './native.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -558,6 +559,14 @@ async function saveClip(r) {
   shot.clipIds.push(id);
   await saveRound();
   toast(`영상 저장됨 (${(r.blob.size / 1e6).toFixed(1)}MB)`);
+  // APK: 폰 저장소(Documents/GolfCam)에도 바로 백업 → 앱이 지워져도 영상은 남음
+  if (isNative) {
+    const t = new Date();
+    const hm = `${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}${String(t.getSeconds()).padStart(2, '0')}`;
+    const label = kind === 'putt' ? `퍼팅${shot.n}` : `${shotName(shot.n)}_${shot.clubLabel || shot.club || ''}`;
+    const path = `GolfCam/${stamp(S.round)}_${safe(S.round.courseName)}/clips/${hm}_${safe(holeTitle(curHole() || { ref: hr.ref, disp: hr.nine }))}_${safe(label)}.${extOf(r.mime)}`;
+    saveFile(r.blob, path).catch((e) => toast('폰 저장소 백업 실패: ' + e.message, 4000));
+  }
 }
 
 // ---------------- 시트들 ----------------
@@ -698,7 +707,13 @@ async function drawCard() {
   img.src = URL.createObjectURL(blob);
   S.cardBlob = blob;
 }
-function download(blob, name) {
+async function download(blob, name) {
+  if (isNative) {
+    const path = `GolfCam/${name}`;
+    await saveFile(blob, path, (p) => $('#prog') && setProg(`폰에 저장 중 ${Math.round(p * 100)}%`));
+    toast('저장됨: 내 파일 > Documents > GolfCam', 3500);
+    return path;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -778,9 +793,13 @@ async function exportZip() {
   const groups = splitForZip(files);
   for (let gi = 0; gi < groups.length; gi++) {
     const zip = await makeZip(groups[gi], (p) => setProg(`ZIP 만드는 중 ${groups.length > 1 ? `(${gi + 1}/${groups.length}) ` : ''}${Math.round(p * 100)}%`));
-    download(zip, `golf_${stamp(r)}_${safe(r.courseName)}${groups.length > 1 ? `_part${gi + 1}` : ''}.zip`);
+    const saved = await download(zip, `golf_${stamp(r)}_${safe(r.courseName)}${groups.length > 1 ? `_part${gi + 1}` : ''}.zip`);
+    if (saved) S.lastExport = saved;
   }
-  setProg('완료 — 다운로드 폴더를 확인하세요');
+  if (isNative) {
+    setProg('완료 — 내 파일 > Documents > GolfCam 폴더에 저장됨');
+    if (S.lastExport && confirm('ZIP을 카톡/드라이브/Quick Share로 바로 보낼까요?')) await shareFile(S.lastExport, 'GolfCam 라운드').catch((e) => toast('공유 실패: ' + e.message));
+  } else setProg('완료 — 다운로드 폴더를 확인하세요');
 }
 const setProg = (t) => ($('#prog').textContent = t);
 const README = (r, u) => `골프 라운드 내보내기
@@ -924,6 +943,6 @@ async function init() {
     if (q.get('lat')) setSimPos([+q.get('lat'), +q.get('lon')]);
   }
   await renderHome();
-  if ('serviceWorker' in navigator && !SIM && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && !SIM && !isNative && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 }
 init();

@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Capacitor 프로젝트 만들기
+        run: |
+          mkdir build && cd build
+          npm init -y > /dev/null
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+          mkdir www
+          rsync -a --exclude .git --exclude .github ../src/ www/
+          npx cap init GolfCam com.personal.golfcam --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: 안드로이드 설정 (권한, 아이콘, 화면 켜짐, 서명)
+        run: python3 src/.github/patch_android.py build/android src/icons/icon-512.png
+
+      - name: APK 빌드
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::error::서명 키(ANDROID_KEYSTORE_B64) Secret이 없습니다"; exit 1; fi
+          cd build/android
+          echo "$KS_B64" | base64 -d > app/golfcam.p12
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -q
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/GolfCam.apk"
+          rm -f app/golfcam.p12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GolfCam-apk
+          path: GolfCam.apk
+
+      - name: 릴리스에 올리기 (폰에서 바로 받기)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v1.0.${{ github.run_number }}"
+          gh release create "$V" GolfCam.apk -R "${{ github.repository }}" --title "GolfCam $V" --notes "폰에서 GolfCam.apk를 받아 설치하세요." --latest

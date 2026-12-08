@@ -1,7 +1,7 @@
 // 오프라인 캐시 (앱 파일 + 코스 데이터). 버전 올리면 새로 받음.
-const V = 'golfcam-v3';
+const V = 'golfcam-v4';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'data/courses.json',
-  'js/app.js', 'js/db.js', 'js/geo.js', 'js/model.js', 'js/holeview.js', 'js/recorder.js', 'js/scorecard.js', 'js/zip.js',
+  'js/app.js', 'js/db.js', 'js/geo.js', 'js/model.js', 'js/holeview.js', 'js/recorder.js', 'js/scorecard.js', 'js/zip.js', 'js/native.js',
   'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
