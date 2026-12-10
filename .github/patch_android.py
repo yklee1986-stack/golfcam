@@ -70,7 +70,7 @@ s = s.replace("android {", """android {
     }""", 1)
 s = re.sub(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", s, count=1)
 run = "(System.getenv('GITHUB_RUN_NUMBER') ?: '1')"
-s = re.sub(r"versionCode\s+\d+", f"versionCode {run}.toInteger()", s, count=1)
+s = re.sub(r"versionCode\s+\d+", "versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')", s, count=1)
 s = re.sub(r'versionName\s+"[^"]*"', f'versionName "1.0." + {run}', s, count=1)
 bg.write_text(s)
 print("patched:", mf, bg)
