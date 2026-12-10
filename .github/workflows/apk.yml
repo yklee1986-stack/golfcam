@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir build && cd build
           npm init -y > /dev/null
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
           mkdir www
           rsync -a --exclude .git --exclude .github ../src/ www/
           npx cap init GolfCam com.personal.golfcam --web-dir www
